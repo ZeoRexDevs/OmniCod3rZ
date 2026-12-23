@@ -35,7 +35,7 @@ env:
 jobs:
   get-scene:
     name: "🔎 Detect scenes and split FFV1"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -46,15 +46,22 @@ jobs:
           custom-envs: ${{ inputs.CustomEnvs }}
       - name: "🔐 Configure rclone remotes"
         run: bash /data/scripts/x00.rcloneSetup.sh
-      - name: "📥 Reuse a previous runtime artifact before pulling Docker"
-        if: ${{ env.runID4localVS != '' || github.run_attempt > 1 }}
+      - name: "📥 Reuse localVS from another run"
+        if: env.runID4localVS != ''
         continue-on-error: true
         uses: actions/download-artifact@v8.0.2
         with:
           name: localVS.tar.gz
           path: /data/
           github-token: ${{ secrets.GH_TOKEN }}
-          run-id: ${{ env.runID4localVS || github.run_id }}
+          run-id: ${{ env.runID4localVS }}
+      - name: "📥 Reuse localVS from current run (retry)"
+        if: env.runID4localVS == '' && github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: localVS.tar.gz
+          path: /data/
       - name: "🐳 Restore previous runtime cache when present"
         id: runtime_cache
         run: bash /data/scripts/x54.runtimeCache.sh restore
