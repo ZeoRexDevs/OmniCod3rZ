@@ -69,15 +69,15 @@ env:
   RCLONE_CONFIG_HASH: ${{ secrets.RCLONE_CONFIG_HASH }}
   VapourScriptAddr: ${{ vars.VAPOUR_SCRIPT_ADDR }}
   PrimaryGDriveRoot: "gdrive_2tb:"
-  SecondaryGDriveRoot: "gdrive_2tb:VapourWorkZ"
+  SecondaryGDriveRoot: "gdrive_5th:"
   VapourDockerImage: "fr3akyphantom/architect-v3"
   SafeDockerTag: "latest"
   SCENE_GROUP_SIZE: "5"
 
 jobs:
   prepare:
-    name: "🧰 Prepare scene manifest and cache runtime image"
-    runs-on: ubuntu-24.04
+    name: "Prepare scene manifest and runtime image"
+    runs-on: ubuntu-26.04
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       matrixJobCount: ${{ steps.meta.outputs.matrixJobCount }}
@@ -126,6 +126,7 @@ jobs:
         working-directory: /data
         run: |
           set -euo pipefail
+          source /data/scripts/x00.helper.sh
           previousScene=""
           for candidate in /data/app/tmp/previous-scene/scenejson /data/app/tmp/previous-scene/scenes.json /data/app/tmp/previous-scene/*.json; do
             if [[ -s "${candidate}" ]]; then previousScene="${candidate}"; break; fi
@@ -134,14 +135,14 @@ jobs:
             cp "${previousScene}" /data/app/tmp/scenes.raw.json
             echo "[+] Reused manifest artifact from run ${runID4SCArt}."
           else
-            rclone copyto "${SceneDataPath}/${SceneJsonFile}" /data/app/tmp/scenes.raw.json --retries 8 --retries-sleep 1s
+            safe_rclone copyto "${SceneDataPath}/${SceneJsonFile}" /data/app/tmp/scenes.raw.json --retries 8 --retries-sleep 1s
           fi
           [[ -s /data/app/tmp/scenes.raw.json ]]
           source <(python3 /data/scripts/x95.pipeline.py manifest-env --scene-json /data/app/tmp/scenes.raw.json --vid-res "${VidRes}")
           if [[ "${PipelineMode}" == "final" ]]; then
             zoneRoot="${ZoneDataPath}/${VidResH}p/${FilterProfile}${filterPostfix}/${SCORE_METHOD}/${Encod3r}/P${EncPreset}"
             mkdir -p /data/app/tmp/baseline
-            rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" /data/app/tmp/scenes.json --retries 8 --retries-sleep 1s
+            safe_rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" /data/app/tmp/scenes.json --retries 8 --retries-sleep 1s
             previousZone=""
             for candidate in /data/app/tmp/previous-zone/Zonefile /data/app/tmp/previous-zone/*.txt; do
               if [[ -s "${candidate}" ]]; then previousZone="${candidate}"; break; fi
@@ -149,7 +150,7 @@ jobs:
             if [[ -n "${previousZone}" ]]; then
               cp "${previousZone}" /data/app/tmp/optimized.zonefile.txt
             else
-              rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" /data/app/tmp/optimized.zonefile.txt --retries 8 --retries-sleep 1s
+              safe_rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" /data/app/tmp/optimized.zonefile.txt --retries 8 --retries-sleep 1s
             fi
             cp /data/app/tmp/scenes.json /data/app/tmp/baseline/scenes.optimized.json
           else
@@ -213,9 +214,9 @@ jobs:
           retention-days: 6
 
   encode:
-    name: "🎞️ Encode and SSIMU2-score scene group ${{ matrix.sceneGroup }}"
+    name: "Encode and SSIMU2-score scene ${{ matrix.sceneGroup }}"
     needs: prepare
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       max-parallel: 16
@@ -314,10 +315,10 @@ jobs:
           scene-id: ${{ steps.scene_ids.outputs.scene5 }}
 
   inspect-initial:
-    name: "🔍 Inspect remote scene outputs after first matrix"
+    name: "Inspect scene outputs after first matrix"
     needs: [prepare, encode]
     if: ${{ always() && needs.prepare.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       missingCount: ${{ steps.verify.outputs.missingCount }}
       retryMatrix: ${{ steps.verify.outputs.retryMatrix }}
@@ -345,14 +346,15 @@ jobs:
         working-directory: /data
         run: |
           set -euo pipefail
+          source /data/scripts/x00.helper.sh
           source /data/scripts/x99.scriptPatcher.sh
           bash /data/scripts/x81.verifySceneOutputs.sh
 
   retry:
-    name: "🔁 Retry only missing scenes, keeping original group buckets"
+    name: "Retry missing scenes"
     needs: [prepare, inspect-initial]
     if: ${{ always() && needs.prepare.result == 'success' && needs.inspect-initial.result == 'success' && needs.inspect-initial.outputs.missingCount != '0' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       max-parallel: 16
@@ -446,10 +448,10 @@ jobs:
           scene-id: ${{ steps.scene_ids.outputs.scene5 }}
 
   verify-final:
-    name: "✅ Verify all remote scene outputs after retry"
+    name: "Verify all scene outputs after retry"
     needs: [prepare, encode, inspect-initial, retry]
     if: ${{ always() && needs.prepare.result == 'success' && needs.inspect-initial.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       missingCount: ${{ steps.verify.outputs.missingCount }}
       retryMatrix: ${{ steps.verify.outputs.retryMatrix }}
@@ -477,14 +479,15 @@ jobs:
         working-directory: /data
         run: |
           set -euo pipefail
+          source /data/scripts/x00.helper.sh
           source /data/scripts/x99.scriptPatcher.sh
           bash /data/scripts/x81.verifySceneOutputs.sh
 
   aggregate:
-    name: "📊 Aggregate scene scores and optimize v5a / report v5b diff"
+    name: "Aggregate scene scores and optimize"
     needs: [prepare, verify-final]
     if: ${{ always() && needs.prepare.result == 'success' && needs.verify-final.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
@@ -515,13 +518,16 @@ jobs:
       - name: "📊 Aggregate current per-scene SSIMU2 records"
         id: scores
         working-directory: /data
-        run: bash /data/scripts/x94.sceneScoreAggregator.sh
+        run: |
+          source /data/scripts/x00.helper.sh
+          bash /data/scripts/x94.sceneScoreAggregator.sh
       - name: "🧠 v5a — build optimized per-scene QScaleOvr and zonefile"
         if: inputs.Mode == 'sample'
         working-directory: /data
         shell: bash
         run: |
           set -euo pipefail
+          source /data/scripts/x00.helper.sh
           if [[ "${VidResH}" =~ ^[0-9]+$ ]]; then resolvedHeight="${VidResH}"; else resolvedHeight="720"; fi
           scoreRoot="${SceneScorePath}/v5a/${VidResH}p/${FilterProfile}${filterPostfix}/${Encod3r}/P${EncPreset}"
           mkdir -p /data/app/tmp/all-trial-scores
@@ -529,8 +535,8 @@ jobs:
             [[ "${relativeFile}" == *.scores.aggregate.*.json ]] || continue
             [[ "/${relativeFile}/" == *"/${SCORE_METHOD}/"* ]] || continue
             localName="$(basename "${relativeFile}")"
-            rclone copyto "${scoreRoot}/${relativeFile}" "/data/app/tmp/all-trial-scores/${localName}" --retries 8 --retries-sleep 1s
-          done < <(rclone lsf "${scoreRoot}/" --recursive --files-only 2>/dev/null || true)
+            safe_rclone copyto "${scoreRoot}/${relativeFile}" "/data/app/tmp/all-trial-scores/${localName}" --retries 8 --retries-sleep 1s
+          done < <(safe_rclone lsf "${scoreRoot}/" --recursive --files-only 2>/dev/null || true)
           zoneRoot="${ZoneDataPath}/${resolvedHeight}p/${FilterProfile}${filterPostfix}/${SCORE_METHOD}/${Encod3r}/P${EncPreset}"
           candidate="/data/app/tmp/${ShowName}.${EpLabel}.scenes.optimized.json"
           zonefile="/data/app/tmp/${ShowName}.${EpLabel}.zonefile.txt"
@@ -545,8 +551,8 @@ jobs:
           set -e
           if (( rc == 0 )); then
             mkdir -p "${zoneRoot}"
-            rclone copyto "${candidate}" "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" --retries 8 --retries-sleep 1s
-            rclone copyto "${zonefile}" "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" --retries 8 --retries-sleep 1s
+            safe_rclone copyto "${candidate}" "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" --retries 8 --retries-sleep 1s
+            safe_rclone copyto "${zonefile}" "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" --retries 8 --retries-sleep 1s
             echo "[+] Updated optimized scene manifest and zonefile in ${zoneRoot}"
           elif (( rc == 3 || rc == 4 )); then
             echo "[i] Optimization deferred: four complete, distinct QScale runs with per-scene scores are not available yet. This v5a trial remains recorded."
@@ -560,11 +566,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          source /data/scripts/x00.helper.sh
           zoneRoot="${ZoneDataPath}/${VidResH}p/${FilterProfile}${filterPostfix}/${SCORE_METHOD}/${Encod3r}/P${EncPreset}"
           baselineDir=/data/app/tmp/baseline
           mkdir -p "${baselineDir}"
-          rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" "${baselineDir}/scenes.optimized.json" --retries 8 --retries-sleep 1s
-          rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" "${baselineDir}/zonefile.txt" --retries 8 --retries-sleep 1s
+          safe_rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.scenes.optimized.json" "${baselineDir}/scenes.optimized.json" --retries 8 --retries-sleep 1s
+          safe_rclone copyto "${zoneRoot}/${ShowName}.${EpLabel}.zonefile.txt" "${baselineDir}/zonefile.txt" --retries 8 --retries-sleep 1s
 
           # Add the v5b scores to a local candidate manifest while retaining the
           # v5a-selected QScaleOvr for each scene; this step never re-optimizes.
@@ -588,10 +595,10 @@ jobs:
           echo "[i] v5b candidate manifest/zonefile remain local; QScaleOvr stays from v5a. Score JSONs and aggregate results are uploaded."
 
   merge-final:
-    name: "🎞️ Merge encoded scenes and upload final video to Primary GDrive"
+    name: "Merge encoded scenes and upload to Primary GDrive"
     needs: [prepare, verify-final, aggregate]
     if: ${{ inputs.Mode == 'final' && needs.prepare.result == 'success' && needs.verify-final.result == 'success' && needs.verify-final.outputs.missingCount == '0' && needs.aggregate.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
@@ -621,4 +628,6 @@ jobs:
         run: source /data/scripts/x99.scriptPatcher.sh
       - name: "🎬 Append encoded scene streams into video-only MKV and upload"
         working-directory: /data
-        run: bash /data/scripts/x89.xJoiner.sh
+        run: |
+          source /data/scripts/x00.helper.sh
+          bash /data/scripts/x89.xJoiner.sh

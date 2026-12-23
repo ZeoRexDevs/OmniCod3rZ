@@ -13,8 +13,9 @@ runs:
       working-directory: /data
       env:
         SCENE_ID: ${{ inputs.scene-id }}
-      run: bash /data/scripts/x80.sceneWorker.sh prepare "${SCENE_ID}"
-
+      run: |
+        source /data/scripts/x00.helper.sh
+        bash /data/scripts/x80.sceneWorker.sh prepare "${SCENE_ID}"
 
     - name: "📥 Reuse filtered scene artifact from runID4Flt when supplied"
       if: env.runID4Flt != '' && steps.prepare.outputs.needs-filter == 'true'
@@ -32,10 +33,11 @@ runs:
       working-directory: /data
       run: |
         set -euo pipefail
+        source /data/scripts/x00.helper.sh
         if [[ -s "/data/app/artifact/filtered/${FilteredVideoChunk}" ]]; then
           cp "/data/app/artifact/filtered/${FilteredVideoChunk}" "/data/app/videos/${FilteredVideoChunk}"
           mkdir -p "${FilteredRemoteDir}"
-          rclone copyto "/data/app/videos/${FilteredVideoChunk}" "${FilteredRemoteDir}/${FilteredVideoChunk}" --retries 8 --retries-sleep 1s
+          safe_rclone copyto "/data/app/videos/${FilteredVideoChunk}" "${FilteredRemoteDir}/${FilteredVideoChunk}" --retries 8 --retries-sleep 1s
           echo "[+] Restored and cached filtered scene from prior run."
         fi
 
@@ -88,7 +90,9 @@ runs:
       working-directory: /data
       env:
         SCENE_ID: ${{ inputs.scene-id }}
-      run: bash /data/scripts/x72.ffv1Gen.sh "${SCENE_ID}"
+      run: |
+        source /data/scripts/x00.helper.sh
+        bash /data/scripts/x72.ffv1Gen.sh "${SCENE_ID}"
 
     - name: "🎞️ Encode scene ${{ inputs.scene-id }} to video-only MKV"
       if: steps.prepare.outputs.needs-encode == 'true'
@@ -96,7 +100,9 @@ runs:
       working-directory: /data
       env:
         SCENE_ID: ${{ inputs.scene-id }}
-      run: bash /data/scripts/x73.vapourGen.sh "${SCENE_ID}"
+      run: |
+        source /data/scripts/x00.helper.sh
+        bash /data/scripts/x73.vapourGen.sh "${SCENE_ID}"
 
     - name: "📊 Score scene ${{ inputs.scene-id }} with SSIMU2"
       if: steps.prepare.outputs.needs-score == 'true'
@@ -112,8 +118,9 @@ runs:
       working-directory: /data
       run: |
         set -euo pipefail
+        source /data/scripts/x00.helper.sh
         mkdir -p "${ScoreRemoteDir}"
-        rclone copyto "/data/app/tmp/${ScoreJsonName}" "${ScoreRemoteDir}/${ScoreJsonName}" --retries 8 --retries-sleep 1s
+        safe_rclone copyto "/data/app/tmp/${ScoreJsonName}" "${ScoreRemoteDir}/${ScoreJsonName}" --retries 8 --retries-sleep 1s
         echo "[+] Score uploaded: ${ScoreRemoteDir}/${ScoreJsonName}"
 
     - name: "🧹 Clean local media for scene ${{ inputs.scene-id }}"
@@ -122,4 +129,6 @@ runs:
       working-directory: /data
       env:
         SCENE_ID: ${{ inputs.scene-id }}
-      run: bash /data/scripts/x80.sceneWorker.sh cleanup "${SCENE_ID}"
+      run: |
+        source /data/scripts/x00.helper.sh
+        bash /data/scripts/x80.sceneWorker.sh cleanup "${SCENE_ID}"

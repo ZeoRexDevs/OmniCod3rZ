@@ -58,7 +58,7 @@ on:
 
 jobs:
   v5b:
-    name: "🎯 Per-scene optimized encode, score, and merge"
+    name: "Per-scene optimized encode, score, and merge"
     uses: ./.github/workflows/vapourCore.yml
     with:
       ShowName: ${{ inputs.ShowName }}

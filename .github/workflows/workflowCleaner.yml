@@ -21,7 +21,7 @@ permissions:
 jobs:
   clean-logs:
     name: "🧹 Clean old workflow run logs"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: "🧹 Remove workflow logs older than the retention window"
         uses: igorjs/gh-actions-clean-workflow@v8

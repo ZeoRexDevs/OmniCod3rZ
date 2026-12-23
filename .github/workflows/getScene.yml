@@ -28,13 +28,13 @@ env:
   RCLONE_CONFIG_HASH: ${{ secrets.RCLONE_CONFIG_HASH }}
   VapourScriptAddr: ${{ vars.VAPOUR_SCRIPT_ADDR }}
   PrimaryGDriveRoot: "gdrive_2tb:"
-  SecondaryGDriveRoot: "gdrive_2tb:VapourWorkZ"
+  SecondaryGDriveRoot: "gdrive_5th:"
   VapourDockerImage: "fr3akyphantom/architect-v3"
   SafeDockerTag: latest
 
 jobs:
   get-scene:
-    name: "🔎 Detect scenes and split FFV1"
+    name: "Detect scenes and split FFV1"
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -79,6 +79,7 @@ jobs:
       - name: "📤 Upload runtime cache file without re-archiving"
         uses: actions/upload-artifact@v7.0.2
         with:
+          name: localVS.tar.gz
           path: /data/localVS.tar.gz
           archive: false
           overwrite: true
@@ -90,4 +91,6 @@ jobs:
         run: bash /data/scripts/x53.dockerPrep.sh
       - name: "🎞️ Detect scenes, reuse the LWLibavSource cache, and upload scene chunks"
         working-directory: /data
-        run: bash /data/scripts/x09.sceneDetector.sh
+        run: |
+          source /data/scripts/x00.helper.sh
+          bash /data/scripts/x09.sceneDetector.sh

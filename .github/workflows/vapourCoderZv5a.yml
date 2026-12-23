@@ -58,7 +58,7 @@ on:
 
 jobs:
   v5a:
-    name: "🧪 Per-scene quality sample run"
+    name: "Per-scene quality sample run"
     uses: ./.github/workflows/vapourCore.yml
     with:
       ShowName: ${{ inputs.ShowName }}

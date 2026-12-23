@@ -16,13 +16,24 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: "🔍 Detect Runner CPU"
+      shell: bash
+      run: |
+        # Execute ld.
+        if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+          microArch="v4"
+        else
+          microArch="v3"
+        fi
+        # Print Machine and CPU info
+        echo "Detected Runner CPU -> x86_64_${microArch}"
+        echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
     - name: "🧩 Export CustomEnvs before runner initialization"
       shell: bash
       env:
         CUSTOM_ENVS_INPUT: ${{ inputs.custom-envs }}
       run: |
         set -euo pipefail
-
         if [[ -z "${CUSTOM_ENVS_INPUT:-}" ]]; then
           echo "[i] No CustomEnvs overrides supplied."
           exit 0
