@@ -1,69 +1,177 @@
-name: vapourCoderZv5b
+name: VapourCod3rZv5b
 
-run-name: "v5b - ${{ inputs.Encod3r }} P${{ inputs.EncPreset }} Q${{ inputs.QScale }} - ${{ inputs.EpLabel }} ${{ inputs.ShowName }}"
+run-name: "v5b ∆ ${{ inputs.Encod3r }} P${{ inputs.EncPreset }} Q${{ inputs.QScale }} - ${{ inputs.EpLabel }} ${{ inputs.ShowName
 
 on:
   workflow_dispatch:
     inputs:
       ShowName:
-        description: "Show key from scripts/x01.showList.txt, or a compatible custom title"
+        description: "Title key from scripts/x01.showList.txt"
         required: true
         type: string
       EpLabel:
-        description: "Episode label such as S01E01 or EpFull"
+        description: "Episode label, e.g. S01E01 or EpFull"
         required: true
         type: string
         default: "S01E01"
       Encod3r:
-        description: "Encoder binary family"
+        description: "Encoder backend"
         required: true
         type: choice
         options: ["SVT", "AOM", "265"]
         default: "SVT"
       EncPreset:
-        description: "Encoder preset for v5b final run"
+        description: "Encoder preset"
         required: true
         type: string
-        default: "2"
+        default: "4"
       QScale:
-        description: "Optimized QScale/CRF for v5b"
+        description: "Reference quantizer tag"
         required: true
         type: string
-        default: "35"
       VidRes:
-        description: "Output height (720p/1080p) or explicit WxH (1280x720)"
+        description: "Target output resolution"
         required: true
         type: string
         default: "720p"
       TargetQuality:
-        description: "Target per-scene SSIMU2 score (used by v5a optimizer)"
+        description: "Target SSIMULACRA2 quality threshold"
         required: false
-        type: number
-        default: 70
+        type: string
+        default: "70"
       ForceRecode:
-        description: "Force re-encoding even when encoded scene already exists"
+        description: "Force re-encoding existing chunks"
         required: false
         type: boolean
         default: false
-      CustomEnvs:
-        description: "Pipe-separated overrides: FILTERGRAPH=false|runID4localVS=123456789|runID4SCArt=123456789|runID4Flt=123456789|runID4Art=123456789|runID4SSArt=SELF|runID4ZFile=123456789"
-        required: false
-        type: string
-      ScoreMethod:
-        description: "Per-scene score implementation available in architect-v3"
+      SvtVariant:
+        description: "SVT-AV1 variant (used only when Encod3r is SVT)"
         required: false
         type: choice
-        options: ["vszip", "v2_zig"]
-        default: "vszip"
+        options: ["5fish", "stock"]
+        default: "5fish"
+      ENCODER_EXTRA_PARAMS:
+        description: "Optional extra encoder flags appended on the fly"
+        required: false
+        type: string
+        default: ""
+      SecondaryGDriveRoot:
+        description: "Secondary rclone remote root for mirrored intermediates/scores"
+        required: false
+        type: choice
+        options: ["gdrive_5th:", "gdrive_6th:", "gdrive_2tb:", "megarefa00:", "megarefa01:", "megarefa02:", "megarefa03:", "megarefa04:", "megarefa05:", "megarefa06:", "megarefa07:", "megarefa08:", "megarefa09:"]
+        default: "gdrive_5th:"
+      CustomEnvs:
+        description: "Optional pipe-separated overrides"
+        required: false
+        type: string
+        default: ""
+      ReapOnly:
+        description: "If true, force-cancel active runs of this workflow and exit without running vapourCore"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ${{ inputs.ReapOnly == true && format('{0}-reap-only', github.workflow) || format('{0}-{1}-{2}-final-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}-{11}-{12}', github.workflow, inputs.ShowName, inputs.EpLabel, inputs.Encod3r, inputs.EncPreset, inputs.QScale, inputs.VidRes, inputs.TargetQuality || '70', inputs.ForceRecode || 'false', inputs.Encod3r == 'SVT' && (inputs.SvtVariant || '5fish') || 'na', inputs.SecondaryGDriveRoot || 'gdrive_5th:', inputs.ENCODER_EXTRA_PARAMS, inputs.CustomEnvs) }}
+  cancel-in-progress: ${{ inputs.ReapOnly != true }}
 
 jobs:
+  reap-stale:
+    name: "Force-cancel in-flight runs"
+    runs-on: ubuntu-26.04
+    env:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      WORKFLOW_FILE: vapourCoderZv5b.yml
+      PIPELINE_MODE: final
+      REAP_ONLY: ${{ inputs.ReapOnly || 'false' }}
+      IN_SHOW: ${{ inputs.ShowName }}
+      IN_EP: ${{ inputs.EpLabel }}
+      IN_ENC: ${{ inputs.Encod3r }}
+      IN_PRESET: ${{ inputs.EncPreset }}
+      IN_QSCALE: ${{ inputs.QScale }}
+      IN_RES: ${{ inputs.VidRes }}
+      IN_TARGET: ${{ inputs.TargetQuality || '70' }}
+      IN_FORCE: ${{ inputs.ForceRecode || 'false' }}
+      IN_SVT_VARIANT: ${{ inputs.Encod3r == 'SVT' && (inputs.SvtVariant || '5fish') || 'na' }}
+      IN_SEC_ROOT: ${{ inputs.SecondaryGDriveRoot || 'gdrive_5th:' }}
+      IN_EXTRA: ${{ inputs.ENCODER_EXTRA_PARAMS }}
+      IN_CUSTOM: ${{ inputs.CustomEnvs }}
+    steps:
+      - name: "Compute canonical signature and force-cancel active runs"
+        id: sig
+        shell: bash
+        run: |
+          set -euo pipefail
+          canonical_payload="$(
+            printf '%s\n' \
+              "workflow=${WORKFLOW_FILE}" \
+              "mode=${PIPELINE_MODE}" \
+              "ShowName=${IN_SHOW}" \
+              "EpLabel=${IN_EP}" \
+              "Encod3r=${IN_ENC}" \
+              "EncPreset=${IN_PRESET}" \
+              "QScale=${IN_QSCALE}" \
+              "VidRes=${IN_RES}" \
+              "TargetQuality=${IN_TARGET}" \
+              "ForceRecode=${IN_FORCE}" \
+              "SvtVariant=${IN_SVT_VARIANT}" \
+              "SecondaryGDriveRoot=${IN_SEC_ROOT}" \
+              "ENCODER_EXTRA_PARAMS=${IN_EXTRA}" \
+              "CustomEnvs=${IN_CUSTOM}"
+          )"
+          run_sig="$(printf '%s' "${canonical_payload}" | sha256sum | awk '{print $1}')"
+          mkdir -p /tmp/run-sig
+          printf '%s\n' "${run_sig}" > /tmp/run-sig/run-sig.txt
+          echo "[i] Run signature: ${run_sig:0:12} (reap_only=${REAP_ONLY})"
+
+          repo="${GITHUB_REPOSITORY}"
+          self_id="${GITHUB_RUN_ID}"
+          runs_json="$(gh api -X GET "repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs" \
+            -f branch="${GITHUB_REF_NAME}" --paginate)"
+
+          while IFS=$'\t' read -r run_id status; do
+            [[ -z "${run_id}" || "${run_id}" == "${self_id}" ]] && continue
+            [[ "${status}" == "in_progress" || "${status}" == "queued" || "${status}" == "waiting" ]] || continue
+
+            if [[ "${REAP_ONLY}" != "true" ]]; then
+              art_dir="$(mktemp -d)"
+              remote_sig=""
+              if gh run download "${run_id}" -R "${repo}" -n "run-sig-${run_id}" -D "${art_dir}" >/dev/null 2>&1 \
+                 && [[ -s "${art_dir}/run-sig.txt" ]]; then
+                remote_sig="$(tr -d '[:space:]' < "${art_dir}/run-sig.txt")"
+              fi
+              rm -rf "${art_dir}"
+              [[ -n "${remote_sig}" && "${remote_sig}" == "${run_sig}" ]] || continue
+            fi
+
+            echo "[i] Force-cancelling run ${run_id} (status=${status}, reap_only=${REAP_ONLY})"
+            if ! gh api -X POST "repos/${repo}/actions/runs/${run_id}/force-cancel" >/dev/null 2>&1; then
+              gh run cancel "${run_id}" >/dev/null 2>&1 || true
+            fi
+          done < <(jq -r '.workflow_runs[] | [.id, .status] | @tsv' <<<"${runs_json}")
+
+      - name: "Upload run signature artifact"
+        if: ${{ inputs.ReapOnly != true }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: run-sig-${{ github.run_id }}
+          path: /tmp/run-sig/run-sig.txt
+          retention-days: 1
+          compression-level: 0
+
   v5b:
-    name: "Per-scene optimized encode, score, and merge"
+    if: ${{ inputs.ReapOnly != true }}
+    needs: reap-stale
     uses: ./.github/workflows/vapourCore.yml
     with:
       ShowName: ${{ inputs.ShowName }}
       EpLabel: ${{ inputs.EpLabel }}
-      Mode: "final"
+      Mode: final
       Encod3r: ${{ inputs.Encod3r }}
       EncPreset: ${{ inputs.EncPreset }}
       QScale: ${{ inputs.QScale }}
@@ -71,5 +179,7 @@ jobs:
       TargetQuality: ${{ inputs.TargetQuality }}
       ForceRecode: ${{ inputs.ForceRecode }}
       CustomEnvs: ${{ inputs.CustomEnvs }}
-      ScoreMethod: ${{ inputs.ScoreMethod }}
+      SvtVariant: ${{ inputs.Encod3r == 'SVT' && (inputs.SvtVariant || '5fish') || '' }}
+      ENCODER_EXTRA_PARAMS: ${{ inputs.ENCODER_EXTRA_PARAMS }}
+      SecondaryGDriveRoot: ${{ inputs.SecondaryGDriveRoot }}
     secrets: inherit

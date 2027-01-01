@@ -29,6 +29,16 @@ on:
         required: false
         type: string
         default: 70
+      SvtVariant:
+        required: false
+        type: string
+      ENCODER_EXTRA_PARAMS:
+        required: false
+        type: string
+      SecondaryGDriveRoot:
+        description: "Secondary rclone remote root"
+        required: false
+        type: string
       ForceRecode:
         required: false
         type: boolean
@@ -37,10 +47,6 @@ on:
         required: false
         type: string
         default: ""
-      ScoreMethod:
-        required: false
-        type: string
-        default: "vszip"
     secrets:
       DOCKERHUB_USERNAME:
         required: true
@@ -64,12 +70,13 @@ env:
   TargetQuality: ${{ inputs.TargetQuality }}
   ForceRecode: ${{ inputs.ForceRecode }}
   CustomEnvs: ${{ inputs.CustomEnvs }}
-  SCORE_METHOD: ${{ inputs.ScoreMethod }}
+  SvtVariant: ${{ inputs.SvtVariant }}
+  ENCODER_EXTRA_PARAMS: ${{ inputs.ENCODER_EXTRA_PARAMS }}
+  PrimaryGDriveRoot: "gdrive_2tb:"
+  SecondaryGDriveRoot: ${{ inputs.SecondaryGDriveRoot }}
   GH_TOKEN: ${{ secrets.GH_TOKEN }}
   RCLONE_CONFIG_HASH: ${{ secrets.RCLONE_CONFIG_HASH }}
   VapourScriptAddr: ${{ vars.VAPOUR_SCRIPT_ADDR }}
-  PrimaryGDriveRoot: "gdrive_2tb:"
-  SecondaryGDriveRoot: "gdrive_5th:"
   VapourDockerImage: "fr3akyphantom/architect-v3"
   SafeDockerTag: "latest"
   SCENE_GROUP_SIZE: "5"
@@ -90,6 +97,18 @@ jobs:
       streamdar: ${{ steps.meta.outputs.streamdar }}
       scriptRev: ${{ steps.runner_setup.outputs.rev }}
     steps:
+      - name: "🔍 Detect Runner CPU"
+        shell: bash
+        run: |
+          # Execute ld.
+          if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+            microArch="v4"
+          else
+            microArch="v3"
+          fi
+          # Print Machine and CPU info
+          echo "Detected Runner CPU -> x86_64_${microArch}"
+          echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
         with:
@@ -122,7 +141,7 @@ jobs:
           path: /data/app/tmp/previous-zone
           github-token: ${{ secrets.GH_TOKEN }}
           run-id: ${{ env.runID4ZFile }}
-      - name: "📥 Fetch scene manifest from Secondary GDrive or a previous artifact"
+      - name: "📥 Fetch scene manifest from Secondary GDrive, Primary GDrive, or a previous artifact"
         working-directory: /data
         run: |
           set -euo pipefail
@@ -135,7 +154,9 @@ jobs:
             cp "${previousScene}" /data/app/tmp/scenes.raw.json
             echo "[+] Reused manifest artifact from run ${runID4SCArt}."
           else
-            safe_rclone copyto "${SceneDataPath}/${SceneJsonFile}" /data/app/tmp/scenes.raw.json --retries 8 --retries-sleep 1s
+            primarySceneDir="${PrimarySceneDataPath:-${PrimaryVapourPath}/CompleteScene_Data}"
+            safe_rclone copyto "${SceneDataPath}/${SceneJsonFile}" /data/app/tmp/scenes.raw.json --retries 4 --retries-sleep 1s 2>/dev/null \
+              || safe_rclone copyto "${primarySceneDir}/${SceneJsonFile}" /data/app/tmp/scenes.raw.json --retries 8 --retries-sleep 1s
           fi
           [[ -s /data/app/tmp/scenes.raw.json ]]
           source <(python3 /data/scripts/x95.pipeline.py manifest-env --scene-json /data/app/tmp/scenes.raw.json --vid-res "${VidRes}")
@@ -223,6 +244,18 @@ jobs:
       matrix:
         sceneGroup: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
+      - name: "🔍 Detect Runner CPU"
+        shell: bash
+        run: |
+          # Execute ld.
+          if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+            microArch="v4"
+          else
+            microArch="v3"
+          fi
+          # Print Machine and CPU info
+          echo "Detected Runner CPU -> x86_64_${microArch}"
+          echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
         with:
@@ -361,6 +394,18 @@ jobs:
       matrix:
         sceneGroup: ${{ fromJSON(needs.inspect-initial.outputs.retryMatrix) }}
     steps:
+      - name: "🔍 Detect Runner CPU"
+        shell: bash
+        run: |
+          # Execute ld.
+          if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+            microArch="v4"
+          else
+            microArch="v3"
+          fi
+          # Print Machine and CPU info
+          echo "Detected Runner CPU -> x86_64_${microArch}"
+          echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
         with:
@@ -489,6 +534,18 @@ jobs:
     if: ${{ always() && needs.prepare.result == 'success' && needs.verify-final.result == 'success' }}
     runs-on: ubuntu-26.04
     steps:
+      - name: "🔍 Detect Runner CPU"
+        shell: bash
+        run: |
+          # Execute ld.
+          if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+            microArch="v4"
+          else
+            microArch="v3"
+          fi
+          # Print Machine and CPU info
+          echo "Detected Runner CPU -> x86_64_${microArch}"
+          echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
       - name: "📥 Checkout workflow revision"
         uses: actions/checkout@v7.0.1
         with:

@@ -13,6 +13,12 @@ on:
         required: true
         type: string
         default: "S01E01"
+      SecondaryGDriveRoot:
+        description: "Secondary rclone remote root for mirrored intermediates/scores"
+        required: false
+        type: choice
+        options: ["gdrive_5th:", "gdrive_6th:", "gdrive_2tb:"]
+        default: "gdrive_5th:"
       CustomEnvs:
         description: "Optional pipe-separated overrides, e.g. minSCLenth=36|Probe=false|SCDebug=true"
         required: false
@@ -28,7 +34,7 @@ env:
   RCLONE_CONFIG_HASH: ${{ secrets.RCLONE_CONFIG_HASH }}
   VapourScriptAddr: ${{ vars.VAPOUR_SCRIPT_ADDR }}
   PrimaryGDriveRoot: "gdrive_2tb:"
-  SecondaryGDriveRoot: "gdrive_5th:"
+  SecondaryGDriveRoot: ${{ inputs.SecondaryGDriveRoot || 'gdrive_5th:' }}
   VapourDockerImage: "fr3akyphantom/architect-v3"
   SafeDockerTag: latest
 
@@ -37,6 +43,18 @@ jobs:
     name: "Detect scenes and split FFV1"
     runs-on: ubuntu-26.04
     steps:
+      - name: "🔍 Detect Runner CPU"
+        shell: bash
+        run: |
+          # Execute ld.
+          if /lib64/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v4 (supported, searched)'; then
+            microArch="v4"
+          else
+            microArch="v3"
+          fi
+          # Print Machine and CPU info
+          echo "Detected Runner CPU -> x86_64_${microArch}"
+          echo "Detected Machine -> $(grep "model name" /proc/cpuinfo | head -n 1 | awk -F '\t: ' '{print $2}')"
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
